@@ -206,6 +206,8 @@ export const getRoutine = {
           policy: policyFor(cfg, r, mode, profileRule(S)),
           policy_override: cfg.prog || null,
           superset_group: cfg.sg || null,
+          // Planned backups (#649): what the swap sheet offers first when this one cannot be done.
+          substitutes: Array.isArray(cfg.subs) && cfg.subs.length ? cfg.subs.map(id => ({ id, name: exerciseOf(id, S).n })) : undefined,
           summary: exLine(cfg, S.unit || 'kg')
         }
       })

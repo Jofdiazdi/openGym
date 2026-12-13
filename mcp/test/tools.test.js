@@ -110,6 +110,13 @@ describe('get_routine', () => {
     })
   })
 
+  test('shows each exercise\'s planned substitutes by id and name, and none when it has none (#649)', () => {
+    S.routines[0].ex[0] = { ...S.routines[0].ex[0], subs: ['0293', '0027'] }
+    const r = call('get_routine', { routine_id: S.routines[0].id })
+    expect(r.exercises[0].substitutes).toEqual([{ id: '0293', name: exOr('0293').n }, { id: '0027', name: exOr('0027').n }])
+    expect(r.exercises[1].substitutes).toBeUndefined()
+  })
+
   test('resolves custom exercises from the current profile state', () => {
     const custom = { id: 'cx-sled-drag', n: 'Sled drag', bp: 'upper legs' }
     S.customEx = [custom]

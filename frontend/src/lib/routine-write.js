@@ -18,6 +18,7 @@ import { clampIncline, inclineFits } from './incline.js'
 import { POLICIES_FOR, policyFor, profileRule } from './progression.js'
 import { normalizeRepRange } from './rep-range.js'
 import { bandsOf, usesBands, MAX_SET_BANDS } from './bands.js'
+import { cleanBackupConfigs, MAX_BACKUPS } from './routine-backups.js'
 
 const LB_TO_KG = 0.45359237
 export const ROUTINE_LIMITS = { maxExercises: 40, maxSets: 20, maxReps: 100, maxSec: 3600, maxRestSec: 900, maxKg: 2000, maxName: 80, maxNote: 280 }
@@ -160,6 +161,25 @@ function slotOf(S, ex, base, unit, speedUnit, at, problems, routine = null) {
     }
   }
   if (ex?.note != null) { const n = clean(ex.note, ROUTINE_LIMITS.maxNote); if (n) slot.note = n; else delete slot.note }
+  // Planned substitutes (#649, lib/routine-backups.js): the slot's `subs`, the "Your backups" a
+  // running workout's swap sheet offers first. Names resolve like the exercise's own; [] takes
+  // them away. A backup that stays keeps its own plan (`subCfg`, #978), set in the app.
+  if (ex?.substitutes != null) {
+    const ids = []
+    let bad = false
+    for (const [k, want] of (Array.isArray(ex.substitutes) ? ex.substitutes : [ex.substitutes]).entries()) {
+      const sub = resolveExercise(S, want)
+      if (sub.problem) { bad = true; problems.push({ field: `${at}.substitutes[${k}]`, input: want ?? null, problem: sub.problem, ...(sub.candidates ? { candidates: sub.candidates } : {}) }); continue }
+      if (sub.id === hit.id) { bad = true; problems.push({ field: `${at}.substitutes[${k}]`, input: want ?? null, problem: 'an exercise is not its own substitute' }); continue }
+      if (!ids.includes(sub.id)) ids.push(sub.id)
+    }
+    if (ids.length > MAX_BACKUPS) problems.push({ field: `${at}.substitutes`, problem: `at most ${MAX_BACKUPS} substitutes` })
+    else if (!bad && ids.length) {
+      slot.subs = ids
+      const cfg = cleanBackupConfigs(slot.subCfg, ids)
+      if (Object.keys(cfg).length) slot.subCfg = cfg; else delete slot.subCfg
+    } else if (!bad) { delete slot.subs; delete slot.subCfg }
+  }
   return slot
 }
 
@@ -237,7 +257,7 @@ function routinePolicy(v, problems) {
 
 /**
  * A new routine into `S` (mutated). `input`: { name, exercises: [{ exercise, sets?, reps? | seconds?,
- * reps_min?, policy?, superset?, bands?, weight?, rest_sec?, minutes?, speed?, incline?, note? }],
+ * reps_min?, policy?, superset?, bands?, weight?, rest_sec?, minutes?, speed?, incline?, note?, substitutes? }],
  * policy?, weekdays?, unit?, speed_unit? }. → { routine } or { problems } (S untouched).
  */
 export function createRoutine(S, input, { id } = {}) {

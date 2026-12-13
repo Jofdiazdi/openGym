@@ -244,3 +244,34 @@ describe('bands on a slot (#1371)', () => {
     expect(r.routine.ex[2].bands).toBeUndefined()
   })
 })
+
+describe('substitutes on a slot (#649)', () => {
+  test('by name or id, each once, stored as the slot\'s backups', () => {
+    const S = base()
+    const r = createRoutine(S, { name: 'Home', exercises: [{ exercise: '0293', substitutes: ['0027', 'barbell bent over row', '3899'] }] })
+    expect(r.problems).toBeUndefined()
+    expect(r.routine.ex[0].subs).toEqual(['0027', '3899'])
+  })
+  test('an edit keeps them when not named, [] takes them away, a kept backup keeps its own plan', () => {
+    const S = base()
+    S.routines[0].ex[0] = { ...S.routines[0].ex[0], subs: ['0027', '0047'], subCfg: { '0027': { sets: 3, reps: 8 }, '0047': { sets: 2, reps: 10 } } }
+    let r = updateRoutine(S, 'r1', { exercises: [{ exercise: '0025', weight: 85 }, { exercise: '0025' }] })
+    expect(r.routine.ex[0]).toMatchObject({ weight: 85, subs: ['0027', '0047'] })
+    r = updateRoutine(S, 'r1', { exercises: [{ exercise: '0025', substitutes: ['0027'] }, { exercise: '0025' }] })
+    expect(r.routine.ex[0].subs).toEqual(['0027'])
+    expect(r.routine.ex[0].subCfg).toEqual({ '0027': { sets: 3, reps: 8 } })
+    r = updateRoutine(S, 'r1', { exercises: [{ exercise: '0025', substitutes: [] }, { exercise: '0025' }] })
+    expect(r.routine.ex[0].subs).toBeUndefined()
+    expect(r.routine.ex[0].subCfg).toBeUndefined()
+  })
+  test('itself, an unknown name or more than five is a problem, and nothing changes', () => {
+    const S = base()
+    const before = JSON.stringify(S)
+    const r = updateRoutine(S, 'r1', { exercises: [
+      { exercise: '0025', substitutes: ['0025', 'no such exercise at all xyz'] },
+      { exercise: '0025', substitutes: ['0027', '0047', '0033', '0289', '0151', '0576'] },
+    ] })
+    expect(r.problems.map(p => p.field)).toEqual(['exercises[0].substitutes[0]', 'exercises[0].substitutes[1]', 'exercises[1].substitutes'])
+    expect(JSON.stringify(S)).toBe(before)
+  })
+})
